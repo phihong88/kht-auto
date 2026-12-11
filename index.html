@@ -48,6 +48,19 @@ table.pv textarea{width:100%;border:1px solid transparent;padding:5px 6px;border
 table.pv textarea:hover,table.pv textarea:focus{border-color:#c9d2dd;background:#fff}
 table.pv td.th{background:#fbfcf4}
 table.pv2{table-layout:fixed;margin-bottom:6px}
+#khoiBox{grid-column:1/-1}
+.grid2.chuyen{grid-template-columns:1fr}
+.khoi-luoi{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}
+@media(max-width:900px){.khoi-luoi{grid-template-columns:repeat(2,1fr)}}
+.khoi{border:1.5px dashed #b8c4d3;border-radius:8px;padding:8px 10px;cursor:pointer;position:relative;min-height:58px}
+.khoi:hover{border-color:var(--pri);background:#f7faff}
+.khoi.ok{border-style:solid;border-color:#9fd3b4;background:#f3fbf6}
+.khoi b{display:block;font-size:14px}
+.khoi span{font-size:12px;color:var(--mute);display:block;word-break:break-word}
+.khoi input{display:none}
+.khoi .xoa{position:absolute;top:3px;right:5px;border:0;background:transparent;color:#c0392b;font-size:15px;cursor:pointer;display:none}
+.khoi.ok .xoa{display:block}
+table.pv2 td.lop{font-weight:600;text-align:center}
 table.pv2 td.thu{color:var(--pri2);text-align:center;background:#f7f9fd;white-space:normal}
 table.pv2 td.thu b{font-weight:700}
 table.pv2 td.thu .ngay{font-weight:400;color:var(--ink);margin-top:2px}
@@ -118,8 +131,9 @@ table.cfg input[type=text]{width:100%}
   <div class="card">
     <h2>Tài liệu</h2>
     <div class="grid2">
-      <label class="file" id="fPpct"><input type="file" accept=".docx" id="inPpct"><div class="ic">📘</div><div><b>Kế hoạch giáo dục năm (PPCT)</b><span id="lbPpct">Chọn file .docx</span></div></label>
-      <label class="file" id="fKhung"><input type="file" accept=".docx" id="inKhung"><div class="ic">🗓️</div><div><b>Khung kế hoạch tuần</b><span id="lbKhung">Chọn file .docx</span></div></label>
+      <label class="file" id="fPpct"><input type="file" accept=".docx,.doc,.xlsx" id="inPpct"><div class="ic">📘</div><div><b>Kế hoạch giáo dục năm (PPCT)</b><span id="lbPpct">Word / Excel</span></div></label>
+      <div id="khoiBox" class="hide"><b style="font-size:14px">Kế hoạch giáo dục năm (PPCT)</b><div class="khoi-luoi" id="khoiLuoi"></div></div>
+      <label class="file" id="fKhung"><input type="file" accept=".docx,.doc,.xlsx" id="inKhung"><div class="ic">🗓️</div><div><b>Khung kế hoạch tuần</b><span id="lbKhung">Word / Excel</span></div></label>
     </div>
     <div class="chips" id="subjChips"></div>
   </div>
@@ -153,6 +167,13 @@ table.cfg input[type=text]{width:100%}
 </section>
 
 <section id="tab-cfg" class="hide">
+  <div class="card" id="cardVaiTro">
+    <h2>Vai trò</h2>
+    <div class="row" style="gap:22px">
+      <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="vaiTro" value="gvcn"> GV chủ nhiệm</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="vaiTro" value="chuyen"> GV dạy chuyên</label>
+    </div>
+  </div>
   <div class="card">
     <h2>Lịch năm học</h2>
     <div class="row">
@@ -206,8 +227,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 "use strict";
 const WNS="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const PARSER_VER="4";
-const LS={stem:"khtAuto.stem",ppct:"khtAuto.ppct",ppctVer:"khtAuto.ppctVer",khung:"khtAuto.khung",khungName:"khtAuto.khungName",cfg:"khtAuto.cfg",ui:"khtAuto.ui"};
+const PARSER_VER="5";
+const LS={khoi:"khtAuto.khoi",khoiVer:"khtAuto.khoiVer",stem:"khtAuto.stem",ppct:"khtAuto.ppct",ppctVer:"khtAuto.ppctVer",khung:"khtAuto.khung",khungName:"khtAuto.khungName",cfg:"khtAuto.cfg",ui:"khtAuto.ui"};
 const $=id=>document.getElementById(id);
 const DAYS=["hai","ba","tư","năm","sáu","bảy"];
 
@@ -220,9 +241,11 @@ function kid(el,name){for(const c of el.childNodes){if(c.nodeType===1&&c.namespa
 function desc(el,name){return Array.from(el.getElementsByTagNameNS(WNS,name));}
 function wattr(el,a){return el?el.getAttributeNS(WNS,a)||el.getAttribute("w:"+a):null;}
 function paraText(p){let s="";for(const n of p.getElementsByTagNameNS(WNS,"*")){if(n.localName==="t")s+=n.textContent;else if(n.localName==="tab"||n.localName==="br")s+=" ";}return s;}
-function cellText(tc){return desc(tc,"p").map(paraText).join(" ").replace(/\s+/g," ").trim();}
+/* chỉ lấy đoạn văn của chính ô (bỏ qua bảng lồng bên trong ô) */
+function ownP(tc){return desc(tc,"p").filter(p=>{let e=p.parentNode;while(e&&e!==tc){if(e.localName==="tbl")return false;e=e.parentNode;}return true;});}
+function cellText(tc){return ownP(tc).map(paraText).join(" ").replace(/\s+/g," ").trim();}
 /* giữ xuống dòng (mỗi đoạn trong ô Word = 1 dòng) — dùng cho cột Tích hợp/Lồng ghép */
-function cellLines(tc){return desc(tc,"p").map(p=>paraText(p).replace(/[\s\u00a0]+/g," ").trim()).filter(Boolean).join("\n");}
+function cellLines(tc){return ownP(tc).map(p=>paraText(p).replace(/[\s\u00a0]+/g," ").trim()).filter(Boolean).join("\n");}
 function b64(buf){let s="";const a=new Uint8Array(buf);for(let i=0;i<a.length;i+=32768)s+=String.fromCharCode.apply(null,a.subarray(i,i+32768));return btoa(s);}
 function unb64(s){const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a.buffer;}
 function pad(n){return String(n).padStart(2,"0");}
@@ -254,21 +277,27 @@ function tableMatrix(tbl){
 function isSubjectHeading(t){
   const n=norm(t);
   if(n.length>120)return false;
-  return /^(\d+\s*[.)]\s*)?mon\b/.test(n)||/^\d+\s*[.)]\s*(giao duc|hoat dong|doc thu vien)/.test(n);
+  return /^(\d+\s*[.)]\s*)?mon\b/.test(n)||/^\d+\s*[.)]\s*(giao duc|hoat dong|doc thu vien|tiet doc|tang cuong|tieng viet|toan|dao duc|tu nhien|am nhac|mi thuat|my thuat|tin hoc|cong nghe|lich su|khoa hoc|tieng anh)/.test(n);
 }
-function cleanSubject(t){return t.replace(/^\s*\d+\s*[.)]\s*/,"").replace(/^\s*Môn\s*[:.]?\s*/i,"").replace(/\s+/g," ").trim();}
+function cleanSubject(t){const r=cleanSubject0(t);return (/\s/.test(r)||/[aeiouy]/.test(norm(r)))&&r===r.toUpperCase()&&r!==r.toLowerCase()?r.charAt(0)+r.slice(1).toLowerCase():r;}
+function cleanSubject0(t){t=String(t||"").normalize("NFC").replace(/^\s*\d+\s*[.)]\s*/,"");const g=t.match(/^\s*Môn\s*học\s*,?\s*(?:hoạt\s*)?động\s*giáo\s*dục\s*(?::\s*(.+)|\(\s*([^)]+?)\s*\))/i);if(g)t=(g[1]||g[2]);t=t.replace(/^\s*(Môn\s*học|Hoạt\s*động)\s*:\s*/i,"");const tc=t.match(/tăng\s*cường\s*\(?\s*(Tiếng\s*Việt|Toán)\s*\*?\s*\)?/i);if(tc)t="Tăng cường "+tc[1];else t=t.replace(/^\s*(Tiếng\s*Việt|Toán)\s*\*\s*$/i,"Tăng cường $1");return t.replace(/^\s*Môn\s*[:.]?\s*/i,"").replace(/\s*\(\s*(Bộ\s*)?sách[^)]*\)?.*$/i,"").replace(/\s*Học\s*k[ìỳi]\s*\d.*$/i,"").replace(/\s*\(?\s*Cả năm\b.*$/i,"").replace(/[.:;,\s]+$/,"").replace(/\s+/g," ").trim();}
 let STEMS=[];
-/* Kế hoạch bài học STEM (trong cùng file KHGD): mỗi chủ đề STEM có môn chủ đạo + các môn tích hợp, YCCĐ từng môn, thời điểm tổ chức */
-function parseSTEMTable(tbl){
-  const m=tableMatrix(tbl);if(m.length<2)return null;
-  const h=m[0],hd={};for(const c in h.raw)hd[c]=norm(h.raw[c]);
+/* Kế hoạch bài học STEM: mỗi chủ đề STEM có môn chủ đạo + các môn tích hợp, YCCĐ từng môn, thời điểm tổ chức.
+   Nhận diện bảng và cột theo CHỮ trong dòng tiêu đề (không theo vị trí cố định). */
+function parseSTEMMatrix(m){
+  if(m.length<2)return null;
+  let hi=-1,hd=null;
+  for(let i=0;i<Math.min(4,m.length);i++){const o={};for(const c in m[i].raw)o[c]=norm(m[i].raw[c]);
+    const v=Object.values(o).join(" | ");if(/yeu cau can dat/.test(v)&&/thoi diem/.test(v)&&/mon chu dao|mon tich hop/.test(v)){hi=i;hd=o;break;}}
+  if(hi<0)return null;
   const tim=re=>{for(const c in hd)if(re.test(hd[c]))return +c;return null;};
-  const cCD=tim(/ten chu de/),cMon=tim(/mon chu dao|mon tich hop/),cYC=tim(/yeu cau can dat/),cTG=tim(/thoi diem/);
-  if(cMon==null||cYC==null||cTG==null)return null;
+  const cCD=tim(/ten chu de|ten bai/),cMon=tim(/mon chu dao|mon tich hop/),cYC=tim(/yeu cau can dat/),cTG=tim(/thoi diem/);
   const out=[];let cur=null;
   const ml=(r,c)=>c==null?"":(((r.ml||{})[c])||"").trim();
-  for(let i=1;i<m.length;i++){const r=m[i];
-    const chuDe=ml(r,cCD).replace(/\s*\n\s*/g," ").trim(),mon=ml(r,cMon).replace(/\s*\n\s*/g," ").trim(),yc=ml(r,cYC),tg=ml(r,cTG).replace(/\s*\n\s*/g," ").trim();
+  for(let i=hi+1;i<m.length;i++){const r=m[i];
+    let chuDe=ml(r,cCD).replace(/\s*\n\s*/g," ").trim(),mon=ml(r,cMon).replace(/\s*\n\s*/g," ").trim(),yc=ml(r,cYC),tg=ml(r,cTG).replace(/\s*\n\s*/g," ").trim();
+    // dòng bị lệch cột (ô "Môn tích hợp: …" nằm sang cột YCCĐ): tìm ô có chữ "Môn chủ đạo/tích hợp" trong cả dòng
+    if(!/^\s*Môn\s*(chủ đạo|tích hợp)/i.test(mon)){for(const c in r.ml){const v=String(r.ml[c]||"").trim();if(/^\s*Môn\s*(chủ đạo|tích hợp)/i.test(v)){mon=v.replace(/\s*\n\s*/g," ");if(+c===cYC){const sau=Object.keys(r.ml).map(Number).filter(k=>k>cYC).sort((a,b)=>a-b)[0];yc=sau!=null?String(r.ml[sau]||"").trim():"";}break;}}}
     if(!mon&&!yc)continue;
     if(!cur||(chuDe&&norm(chuDe)!==norm(cur.chuDe))){cur={chuDe:chuDe||(cur?cur.chuDe:""),tg:"",chuDao:null,tichHop:[]};out.push(cur);}
     if(tg&&!cur.tg)cur.tg=tg;
@@ -279,23 +308,227 @@ function parseSTEMTable(tbl){
   out.forEach(e=>{e.tuan=(e.tg.match(/Tuần\s*(\d+)/gi)||[]).map(x=>+x.replace(/\D/g,""));const b=e.tg.match(/Bài\s*(\d+)/i);e.bai=b?+b[1]:null;});
   return out.filter(e=>e.chuDao);
 }
-function parsePPCT(xml){
-  const doc=new DOMParser().parseFromString(xml,"application/xml");
-  const body=doc.getElementsByTagNameNS(WNS,"body")[0];
+/* Dòng chỉ có MỘT nội dung là tên môn ("1. Môn Tiếng Việt (Bộ sách…)") nằm ngay trong bảng → tách bảng thành từng môn */
+function dongTenMon(r){const v=[...new Set(Object.values(r.raw).map(x=>String(x||"").trim()).filter(Boolean))];return v.length===1&&isSubjectHeading(v[0].slice(0,100))?cleanSubject(v[0]):null;}
+/* Đọc PPCT từ dãy khối nội dung: {loai:"p",text} | {loai:"h",text} (tên môn chắc chắn, VD tên trang Excel) | {loai:"tbl",m} */
+function parsePPCTBlocks(blocks){
   let subj=null;const subjects=[];STEMS=[];
-  for(const el of body.childNodes){
-    if(el.nodeType!==1)continue;
-    if(el.localName==="tbl"){const st=parseSTEMTable(el);if(st&&st.length){STEMS=STEMS.concat(st);continue;}}
-    if(el.localName==="p"){const t=paraText(el).trim();if(t&&isSubjectHeading(t))subj=cleanSubject(t);}
-    else if(el.localName==="tbl"&&subj){
-      const s=parseSubjectTable(subj,el);
-      if(s){subjects.push(s);subj=null;}
+  const them=s=>{const cu=subjects.find(x=>x.name===s.name);if(cu&&JSON.stringify(cu.head)===JSON.stringify(s.head))cu.rows=cu.rows.concat(s.rows);else if(cu)subjects.push(Object.assign(s,{name:s.name+" (2)"}));else subjects.push(s);};
+  for(const b of blocks){
+    if(b.loai==="h"){subj=b.text;continue;}
+    if(b.loai==="p"){const t=String(b.text||"").trim();if(t&&isSubjectHeading(t.slice(0,100)))subj=cleanSubject(t);
+      else{const ct=t.match(/^Cấu\s*trúc\s*(?:nội\s*dung\s*)?(?:SGK|sách\s*giáo\s*khoa)\s*(?:môn\s*)?(.+?)\s*\d\b/i);if(ct&&!subj)subj=cleanSubject(ct[1]);}
+      continue;}
+    const st=parseSTEMMatrix(b.m);if(st&&st.length){STEMS=STEMS.concat(st);continue;}
+    // tách các đoạn theo dòng tên môn trong bảng
+    const doan=[];let cur={ten:null,rows:[]};
+    for(const r of b.m){const t=dongTenMon(r);if(t){if(cur.rows.length||cur.ten)doan.push(cur);cur={ten:t,rows:[]};}else cur.rows.push(r);}
+    doan.push(cur);
+    for(const d of doan){
+      const ten=d.ten||subj;
+      const sj=ten&&d.rows.length?parseSubjectMatrix(ten,d.rows):null;
+      if(sj){them(sj);subj=null;}
+      else if(d.ten)subj=d.ten;   // bảng chỉ có dòng tên môn → bảng dữ liệu ở ngay sau
     }
   }
   return subjects;
 }
-function parseSubjectTable(name,tbl){
-  const m=tableMatrix(tbl);if(!m.length)return null;
+function parsePPCT(xml){return parsePPCTBlocks(docxBlocks(xml));}
+function docxBlocks(xml){
+  const doc=new DOMParser().parseFromString(xml,"application/xml");
+  const body=doc.getElementsByTagNameNS(WNS,"body")[0];
+  const blocks=[];
+  // bảng lồng trong ô (VD môn Đạo đức nằm trong ô của bảng TNXH) → đọc như một bảng riêng, ngay sau bảng chứa nó
+  const duyet=el=>{
+    if(el.localName==="p")blocks.push({loai:"p",text:paraText(el)});
+    else if(el.localName==="tbl"){blocks.push({loai:"tbl",m:tableMatrix(el)});
+      for(const tr of kids(el,"tr"))for(const tc of kids(tr,"tc"))for(const c of tc.childNodes)if(c.nodeType===1&&c.localName==="tbl")duyet(c);}
+  };
+  for(const el of body.childNodes){if(el.nodeType===1)duyet(el);}
+  return blocks;
+}
+/* ---------- Excel (.xlsx): đọc từng trang thành ma trận giống bảng Word (có ô gộp) ---------- */
+async function xlsxBlocks(buf){
+  const z=await JSZip.loadAsync(buf);
+  const doc=async p=>{const f=z.file(p);return f?new DOMParser().parseFromString(await f.async("string"),"application/xml"):null;};
+  const SNS="http://schemas.openxmlformats.org/spreadsheetml/2006/main",RNS="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const tags=(el,n)=>el?Array.from(el.getElementsByTagNameNS(SNS,n)):[];
+  const ss=await doc("xl/sharedStrings.xml");
+  const shared=tags(ss,"si").map(si=>{const rs=tags(si,"r");if(rs.length)return rs.map(r=>tags(r,"t").map(t=>t.textContent).join("")).join("");return tags(si,"t").map(t=>t.textContent).join("");});
+  const wb=await doc("xl/workbook.xml"),rel=await doc("xl/_rels/workbook.xml.rels");
+  const relMap={};if(rel)for(const r of Array.from(rel.getElementsByTagName("Relationship")))relMap[r.getAttribute("Id")]=r.getAttribute("Target");
+  const colIdx=ref=>{const m=ref.match(/^([A-Z]+)(\d+)$/);let c=0;for(const ch of m[1])c=c*26+(ch.charCodeAt(0)-64);return {c:c-1,r:+m[2]-1};};
+  const blocks=[];
+  for(const sh of tags(wb,"sheet")){
+    const rid=sh.getAttributeNS(RNS,"id")||sh.getAttribute("r:id");let tgt=relMap[rid]||"";tgt=tgt.replace(/^\/?xl\//,"").replace(/^\//,"");
+    const sd=await doc("xl/"+tgt);if(!sd)continue;
+    const grid={};let maxR=-1,maxC=-1;
+    for(const c of tags(sd,"c")){const ref=c.getAttribute("r");if(!ref)continue;const {c:ci,r:ri}=colIdx(ref);
+      const t=c.getAttribute("t");let v="";
+      if(t==="s"){const x=tags(c,"v")[0];v=x?shared[+x.textContent]||"":"";}
+      else if(t==="inlineStr"){v=tags(c,"t").map(x=>x.textContent).join("");}
+      else{const x=tags(c,"v")[0];v=x?x.textContent:"";}
+      if(v!==""){(grid[ri]=grid[ri]||{})[ci]=String(v);maxR=Math.max(maxR,ri);maxC=Math.max(maxC,ci);}}
+    const hSpan={},vCont={};
+    for(const mc of tags(sd,"mergeCell")){const [a,b2]=mc.getAttribute("ref").split(":");if(!b2)continue;const A=colIdx(a),B=colIdx(b2);
+      for(let r=A.r;r<=B.r;r++)for(let c=A.c;c<=B.c;c++){if(r===A.r&&c===A.c)continue;if(r===A.r||c>A.c)(hSpan[r]=hSpan[r]||{})[c]=true;if(r>A.r&&c===A.c)(vCont[r]=vCont[r]||{})[c]=true;}
+      for(let r=A.r;r<=B.r;r++)((hSpan[r]=hSpan[r]||{}).span=hSpan[r].span||{})[A.c]=B.c-A.c+1;
+      maxR=Math.max(maxR,B.r);maxC=Math.max(maxC,B.c);}
+    const m=[];
+    for(let r=0;r<=maxR;r++){const row={raw:{},val:{},span:{},n:0,vm:{},ml:{}};
+      for(let c=0;c<=maxC;c++){const hs=hSpan[r]||{};if(hs[c]&&!(vCont[r]||{})[c])continue;
+        const cont=!!(vCont[r]||{})[c];const txt=cont?"":String((grid[r]||{})[c]||"");
+        const raw=txt.replace(/\s+/g," ").trim();let val=raw,ml=txt.split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean).join("\n");
+        if(cont&&m.length){val=m[m.length-1].val[c]||"";ml=(m[m.length-1].ml||{})[c]||"";}
+        row.raw[c]=raw;row.val[c]=val;row.ml[c]=ml;row.span[c]=(hs.span||{})[c]||1;row.vm[c]=cont?"continue":null;row.n++;}
+      if(Object.values(row.raw).some(Boolean)||Object.values(row.vm).some(x=>x))m.push(row);}
+    {const cw=[];for(const cl of tags(sd,"col")){const a=+cl.getAttribute("min")-1,b=+cl.getAttribute("max")-1,wd=+cl.getAttribute("width")||8.43;for(let c=a;c<=Math.min(b,maxC);c++)cw[c]=Math.round(wd*110);}
+      m.cw=[];for(let c=0;c<=maxC;c++)m.cw.push(cw[c]||930);}
+    const ten=(sh.getAttribute("name")||"").trim();
+    if(ten&&!/^(sheet|trang tinh)\s*\d*$/i.test(norm(ten)))blocks.push({loai:"h",text:cleanSubject(ten)});
+    blocks.push({loai:"tbl",m});
+  }
+  return blocks;
+}
+/* ---------- Word 97-2003 (.doc): đọc chữ + bảng (kể cả ô gộp, bảng lồng) ---------- */
+function docOldBlocks(ab){
+  const u8=new Uint8Array(ab),dv=new DataView(ab);
+  const u16=o=>dv.getUint16(o,true),u32=o=>dv.getUint32(o,true),i16=o=>dv.getInt16(o,true),i32=o=>dv.getInt32(o,true);
+  if(u32(0)!==0xE011CFD0)throw new Error("Không phải file .doc");
+  const ss=1<<u16(30),mss=1<<u16(32),cutoff=u32(56);
+  const sec=n=>(n+1)*ss;
+  // FAT
+  const difat=[];for(let i=0;i<109;i++){const v=u32(76+i*4);if(v<0xFFFFFFFA)difat.push(v);}
+  let dn=u32(68),dc=u32(72);while(dn<0xFFFFFFFA&&dc-->0){const o=sec(dn);for(let i=0;i<ss/4-1;i++){const v=u32(o+i*4);if(v<0xFFFFFFFA)difat.push(v);}dn=u32(o+ss-4);}
+  const fat=[];for(const s of difat){const o=sec(s);for(let i=0;i<ss/4;i++)fat.push(u32(o+i*4));}
+  const chain=(st)=>{const out=[];let s=st,g=0;while(s<0xFFFFFFFA&&g++<1e6){out.push(s);s=fat[s];}return out;};
+  const readBig=(st,size)=>{const c=chain(st),b=new Uint8Array(c.length*ss);c.forEach((s,i)=>b.set(u8.subarray(sec(s),sec(s)+ss),i*ss));return b.subarray(0,size);};
+  // thư mục
+  const dirB=readBig(u32(48),1e9>0?chain(u32(48)).length*ss:0);const dd=new DataView(dirB.buffer,dirB.byteOffset,dirB.byteLength);
+  const ents=[];for(let o=0;o+128<=dirB.length;o+=128){const nl=dd.getUint16(o+64,true);let nm="";for(let k=0;k<nl/2-1;k++)nm+=String.fromCharCode(dd.getUint16(o+k*2,true));ents.push({nm,type:dirB[o+66],st:dd.getUint32(o+116,true),size:dd.getUint32(o+120,true)});}
+  const root=ents[0];let mini=null,minifat=null;
+  const getMini=()=>{if(!mini){mini=readBig(root.st,root.size);minifat=[];for(const s of chain(u32(60))){const o=sec(s);for(let i=0;i<ss/4;i++)minifat.push(u32(o+i*4));}}};
+  const stream=nm=>{const e=ents.find(x=>x.nm===nm&&x.type===2);if(!e)return null;
+    if(e.size>=cutoff)return readBig(e.st,e.size);getMini();const b=new Uint8Array(e.size);let s=e.st,p=0;while(s<0xFFFFFFFA&&p<e.size){b.set(mini.subarray(s*mss,s*mss+mss).subarray(0,Math.min(mss,e.size-p)),p);p+=mss;s=minifat[s];}return b;};
+  const wd=stream("WordDocument");if(!wd)throw new Error("Thiếu WordDocument");
+  const W=new DataView(wd.buffer,wd.byteOffset,wd.byteLength);
+  if(W.getUint16(0,true)!==0xA5EC)throw new Error("FIB sai");
+  const tbl=stream((W.getUint16(0x0A,true)&0x0200)?"1Table":"0Table");const T=new DataView(tbl.buffer,tbl.byteOffset,tbl.byteLength);
+  const ccpText=W.getInt32(64+3*4,true);
+  const fl=i=>({fc:W.getUint32(154+i*8,true),lcb:W.getUint32(154+i*8+4,true)});
+  // CLX → các mảnh chữ
+  const clx=fl(33);let o=clx.fc;const end=clx.fc+clx.lcb;
+  while(o<end&&tbl[o]===1){o+=3+T.getUint16(o+1,true);}
+  if(tbl[o]!==2)throw new Error("CLX sai");const lcb=T.getUint32(o+1,true);o+=5;const n=(lcb-4)/12;
+  const pieces=[];for(let i=0;i<n;i++){const cp0=T.getUint32(o+i*4,true),cp1=T.getUint32(o+(i+1)*4,true);let fc=T.getUint32(o+(n+1)*4+i*8+2,true);const comp=!!(fc&0x40000000);fc&=0x3FFFFFFF;if(comp)fc/=2;pieces.push({cp0,cp1,fc,comp});}
+  const W1252={0x80:0x20AC,0x82:0x201A,0x83:0x192,0x84:0x201E,0x85:0x2026,0x86:0x2020,0x87:0x2021,0x88:0x2C6,0x89:0x2030,0x8A:0x160,0x8B:0x2039,0x8C:0x152,0x8E:0x17D,0x91:0x2018,0x92:0x2019,0x93:0x201C,0x94:0x201D,0x95:0x2022,0x96:0x2013,0x97:0x2014,0x98:0x2DC,0x99:0x2122,0x9A:0x161,0x9B:0x203A,0x9C:0x153,0x9E:0x17E,0x9F:0x178};
+  const chars=[],fcs=[];
+  for(const p of pieces){for(let cp=p.cp0;cp<p.cp1&&cp<ccpText;cp++){const k=cp-p.cp0;let c,f;
+    if(p.comp){f=p.fc+k;const b=wd[f];c=W1252[b]||b;}else{f=p.fc+k*2;c=W.getUint16(f,true);}
+    chars.push(c);fcs.push(f);}}
+  // PAPX FKP: thuộc tính đoạn theo fc
+  const bte=fl(13);const nb=(bte.lcb-4)/8;const runs=[];
+  for(let i=0;i<nb;i++){const pn=T.getUint32(bte.fc+(nb+1)*4+i*4,true)&0x3FFFFF;const po=pn*512;const crun=wd[po+511];
+    for(let j=0;j<crun;j++){const f0=W.getUint32(po+j*4,true),f1=W.getUint32(po+(j+1)*4,true);const bo=wd[po+(crun+1)*4+j*13]*2;let grp=null;
+      if(bo){let cb=wd[po+bo],q=po+bo+1;if(cb===0){cb=wd[q]*2;q++;}else cb=cb*2-1;grp=wd.subarray(q+2,q+cb);}
+      runs.push({f0,f1,grp});}}
+  runs.sort((a,b)=>a.f0-b.f0);
+  const findRun=f=>{let lo=0,hi=runs.length-1;while(lo<=hi){const m=(lo+hi)>>1;if(runs[m].f1<=f)lo=m+1;else if(runs[m].f0>f)hi=m-1;else return runs[m];}return null;};
+  const sprmLen=(g,q,sp)=>{const a=sp>>13;if(a===0||a===1)return 1;if(a===2||a===4||a===5)return 2;if(a===3)return 4;if(a===7)return 3;
+    if(sp===0xD608||sp===0xD606)return (g[q]|(g[q+1]<<8))+1;if(sp===0xC615){const c=g[q];return c===255?0:c+1;}return g[q]+1;};
+  let DATA;const getData=()=>{if(DATA===undefined)DATA=stream("Data");return DATA;};
+  const props=(g,deep)=>{const pr={};if(!g)return pr;const gv=new DataView(g.buffer,g.byteOffset,g.byteLength);let q=0;
+    while(q+2<=g.length){const sp=gv.getUint16(q,true);q+=2;if(q>g.length)break;const L=sprmLen(g,q,sp);
+      if(sp===0x2416)pr.inT=g[q];else if(sp===0x2417)pr.ttp=g[q];else if(sp===0x6649)pr.itap=gv.getInt32(q,true);
+      else if(sp===0x244B)pr.innerCell=g[q];else if(sp===0x244C)pr.innerTtp=g[q];
+      else if(sp===0xD608){const c=g[q+2];const xs=[];for(let k=0;k<=c;k++)xs.push(gv.getInt16(q+3+k*2,true));const tcs=[];const t0=q+3+(c+1)*2;
+        for(let k=0;k<c;k++){const to=t0+k*20;tcs.push(to+2<=q+L?gv.getUint16(to,true):0);}pr.tdef={xs,tcs};}
+      else if(sp===0xD62B){(pr.vm=pr.vm||{})[g[q+1]]=g[q+2];}
+      else if((sp===0x6646||sp===0x6645)&&!deep){const dat=getData();const off=gv.getUint32(q,true);if(dat&&off+2<=dat.length){const cb=dat[off]|(dat[off+1]<<8);Object.assign(pr,props(dat.subarray(off+2,off+2+cb),true));}}
+      q+=L;}
+    return pr;};
+  // chữ: bỏ mã trường, ký tự đặc biệt
+  const clean=s=>{let out="",st=[];for(const ch of s){const c=ch.charCodeAt(0);
+      if(c===0x13){st.push(1);continue;}if(c===0x14){if(st.length)st[st.length-1]=2;continue;}if(c===0x15){st.pop();continue;}
+      if(st.length&&st[st.length-1]===1)continue;
+      if(c===0x0B||c===0x0C)out+="\n";else if(c===0x1E)out+="-";else if(c===0xA0||c===0x09)out+=" ";else if(c<0x20||c===0x1F)continue;else out+=ch;}
+    return out;};
+  // tách đoạn
+  const paras=[];let s=0;
+  for(let i=0;i<chars.length;i++){const c=chars[i];if(c===13||c===7){
+      let t="";for(let k=s;k<i;k++)t+=String.fromCharCode(chars[k]);
+      const r=findRun(fcs[i]);paras.push({text:clean(t),mark:c,pr:props(r&&r.grp)});s=i+1;}}
+  // dựng bảng
+  const blocks=[];const stack=[];   // stack[d] = {rows:[], cell:[], cells:[], nested:[]}
+  const mkTbl=()=>({rows:[],cells:[],cell:[],nested:[]});
+  const finish=d=>{const t=stack[d];stack.length=d;const m=toMatrix(t.rows);
+      const outBlocks=[{loai:"tbl",m}].concat(t.nested);
+      if(d===0)blocks.push(...outBlocks);else stack[d-1].nested.push(...outBlocks);};
+  for(const p of paras){
+    const pr=p.pr;let lv=pr.inT?Math.max(1,pr.itap||1):0;
+    while(stack.length>lv)finish(stack.length-1);
+    if(!lv){blocks.push({loai:"p",text:p.text.replace(/\n/g," ")});continue;}
+    while(stack.length<lv)stack.push(mkTbl());
+    const t=stack[lv-1];
+    const rowEnd=lv===1?pr.ttp:pr.innerTtp;
+    const cellEnd=lv===1?p.mark===7:pr.innerCell;
+    if(rowEnd){t.rows.push({cells:t.cells,tdef:pr.tdef,vm:pr.vm});t.cells=[];t.cell=[];continue;}
+    t.cell.push(p.text);
+    if(cellEnd){t.cells.push(t.cell);t.cell=[];}
+  }
+  while(stack.length)finish(stack.length-1);
+  return blocks;
+  function toMatrix(rows){
+    const xsAll=[];rows.forEach(r=>{if(r.tdef)r.tdef.xs.forEach(x=>xsAll.push(x));});
+    xsAll.sort((a,b)=>a-b);const grid=[];for(const x of xsAll){if(!grid.length||x-grid[grid.length-1]>30)grid.push(x);}
+    const gi=x=>{let b=0,bd=1e9;grid.forEach((g,k)=>{const d=Math.abs(g-x);if(d<bd){bd=d;b=k;}});return b;};
+    const out=[];
+    for(const r of rows){const row={raw:{},val:{},span:{},n:0,vm:{},ml:{}};const td=r.tdef;
+      let pend=null;
+      r.cells.forEach((cl,k)=>{let col,sp;
+        if(td&&td.xs.length>k+1){col=gi(td.xs[k]);sp=Math.max(1,gi(td.xs[k+1])-col);}else{col=k;sp=1;}
+        const fl=td?td.tcs[k]||0:0;let vm=null;
+        const vv=r.vm&&r.vm[k]!=null?r.vm[k]:null;
+        if(vv===1||(vv==null&&(fl&0x20)&&!(fl&0x40)))vm="continue";else if(vv===2||(fl&0x40))vm="restart";
+        if((fl&0x02)&&pend!=null){row.span[pend]+=sp;return;}   // gộp ngang kiểu cũ
+        const lines=cl.join("\n").split("\n").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
+        const txt=vm==="continue"?"":lines.join(" ");
+        let val=txt,ml=vm==="continue"?"":lines.join("\n");
+        if(vm==="continue"&&out.length){val=out[out.length-1].val[col]||"";ml=out[out.length-1].ml[col]||"";}
+        row.raw[col]=txt;row.val[col]=val;row.ml[col]=ml;row.span[col]=sp;row.vm[col]=vm;row.n++;pend=col;});
+      out.push(row);}
+    out.cw=grid.slice(1).map((g,k)=>Math.max(200,g-grid[k]));
+    return out;}
+}
+
+async function docBlocksFile(f){
+  const buf=await f.arrayBuffer();
+  if(/\.xlsx$/i.test(f.name))return await xlsxBlocks(buf);
+  const u=new Uint8Array(buf,0,4);
+  if(u[0]===0xD0&&u[1]===0xCF&&u[2]===0x11&&u[3]===0xE0)return docOldBlocks(buf);   // Word 97-2003 (.doc)
+  return docxBlocks(await readDocXml(buf));
+}
+/* Một file có thể chứa nhiều khối ("* Khối lớp 4", "* Khối lớp 5") → tách theo khối */
+function tachKhoi(blocks){
+  const out=[{khoi:null,blocks:[]}];
+  for(const b of blocks){
+    if(b.loai==="p"){const m=norm(b.text).trim().match(/^[*\-•+.\s]*(?:khoi\s*(?:lop)?|lop)\s*([1-5])\s*[:.]?$/);
+      if(m){out.push({khoi:m[1],blocks:[]});continue;}}
+    out[out.length-1].blocks.push(b);
+  }
+  return out.map(x=>{const subj=parsePPCTBlocks(x.blocks);return {khoi:x.khoi,subj,stem:STEMS};}).filter(x=>x.subj.length);
+}
+async function docFileKhoi(f){return tachKhoi(await docBlocksFile(f));}
+async function docFilePPCT(f){
+  const ds=await docFileKhoi(f);if(!ds.length)return [];
+  let chon=ds[0];
+  if(ds.length>1&&ds.some(x=>x.khoi)){const ks=ds.filter(x=>x.khoi).map(x=>x.khoi);
+    const k=prompt("File này có PPCT các khối "+ks.join(", ")+". Nạp khối nào? (gõ số)",ks[0]);
+    chon=ds.find(x=>x.khoi===String(k||"").trim())||chon;}
+  STEMS=chon.stem;return chon.subj;
+}
+function parseSubjectMatrix(name,m){
+  if(!m.length)return null;
   const isSection=r=>{
     const vals=new Set(Object.values(r.raw).map(x=>x.trim()).filter(Boolean));
     if(r.n===1)return true;
@@ -303,33 +536,42 @@ function parseSubjectTable(name,tbl){
     const maxSpan=Math.max(...Object.values(r.span));
     if(vals.size===1&&maxSpan>=3)return true;
     if(vals.size===1&&!(r.raw[0]||"").trim()&&r.vm[0]!=="continue"&&/h[oọ]c\s*k[iìỳy]/i.test([...vals][0]))return true;
+    if(vals.size===1&&/^h[oọ]c\s*k[iìỳy]/i.test([...vals][0]))return true;
     return false;};
-  const hasDigit=r=>/\d/.test(r.raw[0]||"");
-  // header rows
+  // cột Tuần: cột đầu tiên có chữ "Tuần"/"STT"/"week" ở các dòng tiêu đề (thường là cột 0)
+  let cW=0;{const tim=[];for(let i=0;i<Math.min(4,m.length);i++)for(const c in m[i].raw)if(/^(tuan|stt|week)\b/.test(norm(m[i].raw[c]).trim()))tim.push(+c);if(tim.length)cW=Math.min(...tim);}
+  const hasDigit=r=>/\d/.test(r.raw[cW]||"");
+  // dòng tiêu đề = các dòng trước dòng dữ liệu đầu tiên (có thể 2 dòng: "Chương trình và SGK" / "Chủ đề | Tên bài | Tiết")
   let first=m.findIndex((r,i)=>i>0&&hasDigit(r)&&!isSection(r));
   if(first<1)return null;
   const head={};
-  for(let i=0;i<first;i++){const r=m[i];if(isSection(r)&&i>0)continue;for(const c in r.raw){if(r.raw[c])head[c]=((head[c]||"")+" "+r.raw[c]).trim();}}
-  const h0=norm(head[0]||"");if(!h0.includes("tuan"))return null;
+  for(let i=0;i<first;i++){const r=m[i];if(isSection(r)&&i>0)continue;for(const c in r.raw){const v=r.raw[c];if(v&&!(head[c]||"").includes(v))head[c]=((head[c]||"")+" "+v).trim();}}
+  const h0=norm(head[cW]||"");if(!/tuan|^stt|week/.test(h0)&&!(cW===0&&!h0))return null;
   const cols=Object.keys(head).map(Number).sort((a,b)=>a-b);
-  const find=f=>{for(const c of cols){if(c===0)continue;if(f(norm(head[c])))return c;}return null;};
+  const find=f=>{for(const c of cols){if(c===cW)continue;if(f(norm(head[c])))return c;}return null;};
   const C={
-    bai:find(h=>h.includes("ten bai")),
-    chude:find(h=>/chu de|chu diem|mach noi dung/.test(h)),
+    bai:find(h=>h.includes("ten bai"))??find(h=>/^bai\b|lesson/.test(h)),
+    chude:find(h=>/chu de|chu diem|mach noi dung/.test(h))??find(h=>/\bunit\b/.test(h)),
     tiet:find(h=>h.includes("tiet")&&!h.includes("ten bai")),
-    nd:find(h=>h.includes("noi dung")&&!h.includes("dieu chinh")&&!h.includes("ten bai")&&!h.includes("tiet")),
-    dc:find(h=>/dieu chinh|bo sung/.test(h))   // cột "Nội dung điều chỉnh, bổ sung" → Tích hợp/Lồng ghép
+    nd:find(h=>h.includes("noi dung")&&!/dieu chinh|bo sung|dcbs|ten bai|tiet/.test(h)),
+    dc:find(h=>/long ghep|tich hop/.test(h)&&!/dieu chinh|bo sung|dcbs/.test(h))??find(h=>/dieu chinh|bo sung|dcbs/.test(h))   // cột "Nội dung điều chỉnh, bổ sung" → Tích hợp/Lồng ghép
   };
   const rows=[];let prevW=null;
   for(let i=first;i<m.length;i++){
     const r=m[i];if(isSection(r))continue;
-    let wk=(r.val[0]||"").match(/\d+/g);
+    let tw=(r.val[cW]||"");if(/\d+\s*\/\s*\d/.test(tw)&&(/tuan/.test(norm(tw))||/thang/.test(h0)))tw=tw.replace(/(\d+)\s*\/\s*\d{1,2}\b/g,"$1");   // "Tuần 1/9" = tuần 1 (tháng 9)
+    let wk=tw.match(/\d+/g);
     let weeks=wk?wk.map(Number):null;
-    if(!weeks){ if(r.vm[0]==="continue"&&prevW)weeks=prevW; else if(prevW)weeks=[prevW[prevW.length-1]+1]; else continue; }
+    if(!weeks){ if(r.vm[cW]==="continue"&&prevW)weeks=prevW; else if(prevW)weeks=[prevW[prevW.length-1]+1]; else continue; }
     prevW=weeks;
     const g=c=>c==null?"":(r.val[c]||"").trim();
     rows.push({w:weeks,bai:g(C.bai),chude:g(C.chude),tiet:g(C.tiet),nd:g(C.nd),dc:C.dc==null?"":((r.ml||{})[C.dc]||"").trim(),c:cols.map(c=>((r.ml||{})[c]||"").trim())});
   }
+  // dòng "tên bài" chỉ ghi thời lượng ("Bài 1: … | 3 tiết") rồi các dòng "Tiết 1, Tiết 2…" bên dưới → gộp tên bài vào các tiết
+  for(let i=0;i<rows.length-1;i++){const R=rows[i];
+    if(/^\s*\d+\s*ti[eế]t\s*$/i.test(R.tiet)&&/^\s*ti[eế]t\s*1\b/i.test(rows[i+1].tiet)&&!R.dc.trim()&&/^\s*bài\b/i.test(R.bai)){
+      let j=i+1;while(j<rows.length&&/^\s*ti[eế]t\s*\d/i.test(rows[j].tiet)&&!/^\s*bài\b/i.test(rows[j].bai)){if(!rows[j].nd)rows[j].nd=rows[j].bai;rows[j].bai=R.bai;j++;}
+      rows.splice(i,1);i=j-2;}}
   if(!rows.length)return null;
   return {name,head:cols.map(c=>head[c].replace(/\s+/g," ").trim()),cols:{bai:C.bai!=null,chude:C.chude!=null,tiet:C.tiet!=null,nd:C.nd!=null,dc:C.dc!=null},rows};
 }
@@ -339,7 +581,7 @@ const ALIAS=[
   [/tieng viet/,"T. Việt, TV, Tiếng Việt"],[/^toan/,"Toán"],[/lich su/,"LS&ĐL, LS-ĐL, LSĐL, Lịch sử và Địa lí"],
   [/khoa hoc/,"Khoa học, KH"],[/tin hoc/,"Tin học, Tin"],[/cong nghe/,"Công nghệ, CN"],[/tieng anh/,"T. Anh, TA, Tiếng Anh"],
   [/dao duc/,"Đạo đức, ĐĐ"],[/am nhac/,"Âm nhạc, ÂN"],[/trai nghiem/,"HĐTN, HĐ trải nghiệm"],[/gdtc|the duc/,"GDTC, Thể dục"],
-  [/mi thuat|my thuat/,"Mĩ thuật, Mỹ thuật, MT"],[/thu vien/,"ĐTV, Đọc thư viện, Thư viện"],[/dia phuong/,"GDĐP, GD địa phương"],
+  [/mi thuat|my thuat/,"Mĩ thuật, Mỹ thuật, MT"],[/thu vien/,"ĐTV, ĐSTV, Đọc thư viện, Đọc sách thư viện, Thư viện"],[/tu nhien/,"TNXH, TN&XH, TN-XH, Tự nhiên và Xã hội"],[/dia phuong/,"GDĐP, GD địa phương"],
   [/tri tue nhan tao|\bai\b/,"GD AI, AI, GDAI, Trí tuệ nhân tạo"]
 ];
 function defaultCfg(s){
@@ -382,7 +624,7 @@ function buildLessons(s){
   for(let i=0;i<list.length;){let j=i;while(j<list.length&&list[j].base===list[i].base)j++;const tot=Math.max(...list.slice(i,j).map(x=>x.n));for(let k=i;k<j;k++)list[k].tot=tot;i=j;}
   for(const x of list){
     let lb=x.base;const tt=(x.raw.tiet||"").trim();
-    const lesson=cf.src==="bai"&&tt&&!/^\d+$/.test(tt)&&!/ti[eế]t\s*\d/i.test(tt)&&!/^\s*(bài|chủ đề)/i.test(tt)&&norm(tt)!==norm(x.raw.bai);
+    const lesson=cf.src==="bai"&&tt&&!/^\d+$/.test(tt)&&!/ti[eế]t\s*\d/i.test(tt)&&!/^[\s\-–]*\d+\s*tiet\b/.test(norm(tt))&&!/^\s*(bài|chủ đề)/i.test(tt)&&norm(tt)!==norm(x.raw.bai);
     if(lesson)lb+=" – "+tt.replace(/\s*\(\s*/g," (").replace(/\s*\)/g,")").replace(/\s*,\s*/g,",").replace(/\b(lesson|unit|period|review|test)\s*(\d)/gi,(m,w,d)=>w[0].toUpperCase()+w.slice(1)+" "+d).trim();
     else if(cf.tiet&&(x.tot>1||x.ex)&&!/\(\s*ti[eế]t\s*\d+\s*\)\s*$/i.test(lb))lb+=" (Tiết "+x.n+")";
     x.label=lb.replace(/\s+([.,;:!?])/g,"$1").replace(/:(?=[^\s\d\/])/g,": ");
@@ -391,50 +633,104 @@ function buildLessons(s){
 }
 
 /* ---------- khung KHT ---------- */
+/* Tìm bảng KHT: dòng tiêu đề (trong 5 dòng đầu) có cột "Môn" và cột "Tên bài/Bài dạy"; các cột khác nhận theo CHỮ */
 function findLessonTables(doc){
   const out=[];
   for(const tbl of doc.getElementsByTagNameNS(WNS,"tbl")){
-    const trs=kids(tbl,"tr");if(trs.length<3)continue;
-    const hdr=kids(trs[0],"tc").map(cellText).map(norm);
-    const mon=hdr.findIndex(h=>h.includes("mon"));const bai=hdr.findIndex(h=>h.includes("ten bai")||h.includes("bai day"));
-    if(mon<0||bai<0)continue;
-    const day=hdr.findIndex(h=>h.includes("thu"));const tiet=hdr.findIndex(h=>h.includes("tiet"));
-    const dc=hdr.findIndex(h=>/^dcbs$|dieu chinh|bo sung|tich hop|long ghep/.test(h));
-    out.push({tbl,trs,mon,bai,day:day<0?0:day,tiet,dc});
+    const trs=kids(tbl,"tr");if(trs.length<2)continue;
+    for(let hr=0;hr<Math.min(8,trs.length-1);hr++){
+      const hdr=kids(trs[hr],"tc").map(cellText).map(norm);
+      const bai=hdr.findIndex(h=>h.includes("ten bai")||h.includes("bai day")||/^noi dung( bai)?( day)?$/.test(h));
+      const mon=hdr.findIndex((h,k)=>k!==bai&&/^mon\b|mon hoc|^mon$/.test(h));
+      if(mon<0||bai<0)continue;
+      const tiet=hdr.findIndex(h=>h.includes("tiet")&&!h.includes("ten bai"));
+      const day=hdr.findIndex(h=>/^thu\b|^thu$|thu ngay|^ngay/.test(h));
+      const lop=hdr.findIndex(h=>/^lop\b|^lop$/.test(h));
+      const buoi=hdr.findIndex(h=>/^buoi/.test(h));
+      const dc=hdr.findIndex(h=>/^dcbs$|dieu chinh|bo sung|tich hop|long ghep/.test(h));
+      out.push({tbl,trs,hr,mon,bai,day:day<0?0:day,tiet,dc,lop,buoi});break;
+    }
   }
   return out;
 }
-function sessionName(tbl){
+const THU_RE=/thu\s*(hai|ba|tu|nam|sau|bay|2|3|4|5|6|7)(?![\p{L}\d])/u;
+function thuIdx(t){const m=norm(t).match(THU_RE);if(!m)return -1;const x=m[1];return /\d/.test(x)?+x-2:["hai","ba","tu","nam","sau","bay"].indexOf(x);}
+function buoiTu(t){const n=norm(t);if(/\bchieu\b/.test(n))return "CHIỀU";if(/\bsang\b/.test(n))return "SÁNG";return "";}
+function sessionName(tbl,T){
   let p=tbl.previousSibling,k=0;
   while(p&&k<6){if(p.nodeType===1&&p.localName==="p"){const t=norm(paraText(p));if(t.includes("chieu"))return "CHIỀU";if(t.includes("sang"))return "SÁNG";}p=p.previousSibling;k++;}
+  // tiêu đề nằm trong các dòng trên dòng tiêu đề của bảng
+  if(T)for(let i=0;i<T.hr;i++){const b=buoiTu(kids(T.trs[i],"tc").map(cellText).join(" "));if(b)return b;}
   return "";
 }
 function readSlots(doc){
   const tabs=findLessonTables(doc);const slots=[];
   tabs.forEach((T,ti)=>{
-    const ses=sessionName(T.tbl)||("Bảng "+(ti+1));let dayIdx=-1,dayName="";
+    const sesBang=sessionName(T.tbl,T);let dayIdx=-1,dayName="",sesNgay="",tietTruoc=0;
     T.trs.forEach((tr,ri)=>{
-      if(ri===0)return;const tcs=kids(tr,"tc");
+      if(ri<=T.hr)return;const tcs=kids(tr,"tc");
       const dt=tcs[T.day]?cellText(tcs[T.day]):"";
-      const dm=norm(dt).match(/thu\s*(hai|ba|tu|nam|sau|bay)/);
-      if(dm){dayIdx=["hai","ba","tu","nam","sau","bay"].indexOf(dm[1]);dayName="Thứ "+DAYS[dayIdx];}
+      const di=thuIdx(dt);
+      if(di>=0&&di!==dayIdx){dayIdx=di;dayName="Thứ "+DAYS[dayIdx];sesNgay="";tietTruoc=0;}
+      // buổi khi sáng/chiều chung một bảng: cột "Buổi" → chữ Sáng/Chiều trong ô Thứ → số tiết đánh lại từ đầu trong ngày
+      const tietTxt=T.tiet>=0&&tcs[T.tiet]?cellText(tcs[T.tiet]):"";
+      let ses=sesBang;
+      if(!ses){
+        const b=(T.buoi>=0&&tcs[T.buoi]?buoiTu(cellText(tcs[T.buoi])):"")||buoiTu(dt)||buoiTu(tietTxt);
+        if(b)sesNgay=b;
+        const so=parseInt(tietTxt,10);
+        if(!b&&so>0){if(so<=tietTruoc&&sesNgay!=="CHIỀU")sesNgay="CHIỀU";tietTruoc=so;}
+        ses=sesNgay||"SÁNG";
+      }
       const subj=tcs[T.mon]?cellText(tcs[T.mon]):"";
       if(!subj||!tcs[T.bai])return;
-      slots.push({ti,ri,ses,day:dayIdx,dayName,tiet:T.tiet>=0&&tcs[T.tiet]?cellText(tcs[T.tiet]):"",subj,cur:cellText(tcs[T.bai])});
+      const lop=T.lop>=0&&tcs[T.lop]?cellText(tcs[T.lop]):"";
+      slots.push({ti,ri,ses,day:dayIdx,dayName,tiet:tietTxt,subj,lop,cur:cellText(tcs[T.bai])});
     });
   });
   return slots;
 }
 function matchSubject(label,subjects){
+  // "T.việt+", "Toán+", "Tiếng Việt*" = tiết tăng cường (buổi 2) → môn "Tăng cường …" của PPCT; không có thì giữ nguyên khung
+  if(/[+*]\s*$/.test(label)&&!/^\s*tang cuong/.test(norm(label))){const goc=label.replace(/[+*\s]+$/,"");const tc=subjects.filter(s=>/^tang cuong/.test(norm(s.name)));
+    if(!tc.length)return null;const ss=tc.map(s=>Object.assign({},s,{name:s.name.replace(/^\s*Tăng\s*cường\s*/i,""),__g:s}));const m=matchSubjectGoc(goc,ss);return m?m.__g:null;}
+  return matchSubjectGoc(label,subjects);
+}
+function matchSubjectGoc(label,subjects){
   const base=label.replace(/\(.*?\)/g,"");const k=key(base);if(!k)return null;
   for(const s of subjects){const cf=subjCfg(s);const names=[s.name,...cf.alias.split(/[,;]/)];if(names.some(a=>key(a)===k))return s;}
   if(k.length>=3)for(const s of subjects){if(key(s.name).startsWith(k)||k.startsWith(key(s.name)))return s;}
   return null;
 }
 function slotKind(label){const n=norm(label);if(/chao co|shdc|duoi co/.test(n))return "shdc";if(/\bshl\b|sinh hoat lop/.test(n))return "shl";return "hdgd";}
+/* Vai trò & PPCT theo khối (GV dạy chuyên) */
+let KHOI={};   // {"1":{subj:[],stem:[],file:""},…}
+function laChuyen(){try{if(coGiaoAnPro()&&window.parent.vaiTroGV)return window.parent.vaiTroGV==="chuyen";}catch(_){}return (loadCfg().vaiTro||"gvcn")==="chuyen";}
+function khoiCua(lop){const m=String(lop||"").match(/\d/);return m?m[0]:"";}
+function coPPCT(){return laChuyen()?Object.values(KHOI).some(k=>k&&k.subj&&k.subj.length):SUBJ.length>0;}
+function tatCaMonPPCT(){if(!laChuyen())return SUBJ;const o=[];for(const k of Object.keys(KHOI).sort())for(const s of (KHOI[k].subj||[]))if(!o.some(x=>x.name===s.name))o.push(s);return o;}
 function plan(week,subjects,slots){
-  const pools=new Map();const warns=[];const need=new Map();
-  const order=slots.map((sl,i)=>i).sort((a,b)=>{const A=slots[a],B=slots[b];return (A.day-B.day)||(A.ti-B.ti)||(A.ri-B.ri);});
+  const chuyen=laChuyen();
+  const warns=[];
+  if(!chuyen)return planNhom(week,subjects,STEMS,slots.map((sl,i)=>i),slots,"",warns);
+  // GV chuyên: mỗi lớp lấy bài theo PPCT khối của lớp đó, thứ tự bài riêng từng lớp
+  const res=new Array(slots.length);const nhom=new Map(),thieu=new Set();
+  slots.forEach((sl,i)=>{const k=khoiCua(sl.lop);const g=sl.lop?sl.lop:"";if(!nhom.has(g))nhom.set(g,[]);nhom.get(g).push(i);});
+  for(const [lop,ds] of nhom){
+    const k=khoiCua(lop);const K=KHOI[k];
+    if(!lop||!K||!(K.subj||[]).length){
+      ds.forEach(i=>{const sl=slots[i];res[i]=Object.assign({},sl,{text:sl.cur,th:"",st:"keep",s:null,khoi:k});});
+      if(lop)thieu.add(k?("khối "+k):("lớp "+lop));else if(ds.some(i=>!/đ\/c|soạn giảng|d\/c/i.test(slots[i].cur)))warns.push("Có tiết chưa ghi Lớp — không biết lấy PPCT khối nào");
+      continue;}
+    const r2=planNhom(week,K.subj,K.stem||[],ds,slots,lop,warns);
+    ds.forEach(i=>{res[i]=Object.assign(r2.res[i],{khoi:k});});
+  }
+  if(thieu.size)warns.unshift("Chưa nạp PPCT "+[...thieu].sort().join(", ")+" — các tiết của khối đó giữ nguyên như khung");
+  return {res,warns};
+}
+function planNhom(week,subjects,stems,dsIdx,slots,lop,warns){
+  const pools=new Map();const need=new Map();
+  const order=dsIdx.slice().sort((a,b)=>{const A=slots[a],B=slots[b];return (A.day-B.day)||(A.ti-B.ti)||(A.ri-B.ri);});
   const res=new Array(slots.length);
   for(const idx of order){
     const sl=slots[idx];
@@ -454,20 +750,21 @@ function plan(week,subjects,slots){
         const p2=pools.get(sAI.name).find(x=>!x.used);
         if(p2){pick=p2;sDung=sAI;monMoi="GD AI";need.set(s.name,need.get(s.name)-1);need.set(sAI.name,(need.get(sAI.name)||0)+1);}}
     }
-    if(pick){pick.used=true;res[idx]=Object.assign({},sl,{text:pick.label,th:thSTEM((pick.raw.dc||"").trim(),sDung,pick,week,subjects),st:"fill",s:sDung.name,pri:pick.pri},monMoi?{subjShow:monMoi}:{});}
+    if(pick){pick.used=true;res[idx]=Object.assign({},sl,{text:pick.label,th:thSTEM((pick.raw.dc||"").trim(),sDung,pick,week,subjects,stems),st:"fill",s:sDung.name,pri:pick.pri},monMoi?{subjShow:monMoi}:{});}
     else res[idx]=Object.assign({},sl,{text:"",th:"",st:"miss",s:s.name});
   }
   for(const [n,pool] of pools){
     const have=pool.length,used=need.get(n)||0;
-    if(have!==used)warns.push(`${n}: PPCT tuần ${week} có ${have} tiết, khung có ${used} tiết`+(have>used?` (dư ${have-used}: ${pool.filter(x=>!x.used).map(x=>x.label).join("; ")})`:""));
+    if(have!==used&&!(lop&&have>used))warns.push(`${n}${lop?" – lớp "+lop:""}: PPCT tuần ${week} có ${have} tiết, khung có ${used} tiết`+(have>used?` (dư ${have-used}: ${pool.filter(x=>!x.used).map(x=>x.label).join("; ")})`:""));
   }
   return {res,warns};
 }
 
 function gonYC(t){return String(t||"").split(/\n/).map(x=>x.replace(/^[\s\-–−•+*]+/,"").trim()).filter(Boolean).join("; ");}
-function thSTEM(dc,s,pick,week,subjects){
-  if(!/(^|[^\p{L}])STEM([^\p{L}]|$)/u.test(dc||"")||!STEMS.length)return dc;
-  const ds=STEMS.filter(e=>matchSubject(e.chuDao.mon,subjects)===s);if(!ds.length)return dc;
+function thSTEM(dc,s,pick,week,subjects,stems){
+  stems=stems||STEMS;
+  if(!/(^|[^\p{L}])STEM([^\p{L}]|$)/u.test(dc||"")||!stems.length)return dc;
+  const ds=stems.filter(e=>matchSubject(e.chuDao.mon,subjects)===s);if(!ds.length)return dc;
   const b=(pick.base.match(/Bài\s*(\d+)/i)||[])[1];
   const e=ds.find(x=>b&&x.bai===+b&&(!x.tuan.length||x.tuan.some(t=>Math.abs(t-week)<=1)))||ds.find(x=>x.tuan.includes(week))||ds.find(x=>b&&x.bai===+b);
   if(!e)return dc;
@@ -529,9 +826,9 @@ function fillDoc(xml,week,mon,sign,results){
     }
   }
   tabs.forEach((T)=>{
-    T.trs.forEach((tr,ri)=>{if(ri===0)return;const tcs=kids(tr,"tc");const c=tcs[T.day];if(!c)return;
-      const dm=norm(cellText(c)).match(/thu\s*(hai|ba|tu|nam|sau|bay)/);if(!dm)return;
-      const d=addDays(mon,["hai","ba","tu","nam","sau","bay"].indexOf(dm[1]));
+    T.trs.forEach((tr,ri)=>{if(ri<=T.hr)return;const tcs=kids(tr,"tc");const c=tcs[T.day];if(!c)return;
+      const di=thuIdx(cellText(c));if(di<0)return;
+      const d=addDays(mon,di);
       for(const p of kids(c,"p"))replaceInPara(p,/(\d{1,2})\s*\/\s*(\d{1,2})(\s*\/\s*\d{2,4})?/,m=>pad(d.getDate())+"/"+pad(d.getMonth()+1)+(m[3]?"/"+d.getFullYear():""));
     });
   });
@@ -584,13 +881,86 @@ function showSubjects(){
   if(SUBJ.length)$("lbPpct").textContent=`Đã nạp ${SUBJ.length} môn`;
   renderCfg();
 }
+/* Khung KHT dạng .doc (Word cũ) hoặc .xlsx → dựng lại thành .docx (giữ bảng, ô gộp, độ rộng cột) để điền như khung Word */
+function xlsxKhungBlocks(blocks){
+  const out=[];
+  for(const b of blocks){if(b.loai!=="tbl"){continue;}
+    const m=b.m;const nc=Math.max(1,...m.map(r=>Math.max(...Object.keys(r.raw).map(c=>+c+(r.span[c]||1)))));
+    let cur=null;const flush=()=>{if(cur&&cur.length){const t=cur;t.cw=m.cw?m.cw.slice(0,nc):null;out.push({loai:"tbl",m:t,nc});}cur=null;};
+    for(const r of m){const vals=Object.keys(r.raw).filter(c=>r.raw[c]);const sp=Math.max(...Object.values(r.span));
+      if(vals.length===1&&(r.span[vals[0]]||1)>=Math.max(3,Math.ceil(nc/2))){flush();out.push({loai:"p",text:r.raw[vals[0]],title:true});}
+      else{(cur=cur||[]).push(r);}}
+    flush();}
+  return out;
+}
+function blocksToDocxXml(blocks){
+  const esc=x=>String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const run=(t,b)=>`<w:r>${b?"<w:rPr><w:b/></w:rPr>":""}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
+  const para=(t,o={})=>`<w:p><w:pPr>${o.center?'<w:jc w:val="center"/>':""}<w:spacing w:before="0" w:after="0"/></w:pPr>${t?run(t,o.b):""}</w:p>`;
+  let maxW=0;const parts=[];
+  for(const b of blocks){
+    if(b.loai==="p"){const t=(b.text||"").trim();const tieuDe=b.title||/^(kế hoạch|tuần\s*\d)/i.test(t);parts.push(para(t,{center:tieuDe,b:tieuDe&&/^kế hoạch/i.test(t)}));continue;}
+    if(b.loai!=="tbl"||!b.m.length)continue;
+    const m=b.m;const nc=b.nc||Math.max(1,...m.map(r=>Math.max(0,...Object.keys(r.raw).map(c=>+c+(r.span[c]||1)))));
+    let cw=(m.cw&&m.cw.length>=nc)?m.cw.slice(0,nc):null;if(!cw){cw=Array(nc).fill(Math.round(9600/nc));}
+    const tot=cw.reduce((a,x)=>a+x,0);maxW=Math.max(maxW,tot);
+    let x=`<w:tbl><w:tblPr><w:tblW w:w="${tot}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${cw.map(w=>`<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>`;
+    m.forEach((r,ri)=>{x+="<w:tr>";let c=0;
+      while(c<nc){const has=Object.prototype.hasOwnProperty.call(r.raw,c);const sp=has?Math.max(1,Math.min(r.span[c]||1,nc-c)):1;
+        const w=cw.slice(c,c+sp).reduce((a,y)=>a+y,0);
+        let vm="";if(has&&r.vm[c]==="continue")vm='<w:vMerge/>';else if(has&&m[ri+1]&&m[ri+1].vm&&m[ri+1].vm[c]==="continue")vm='<w:vMerge w:val="restart"/>';
+        const lines=has&&r.vm[c]!=="continue"?String((r.ml&&r.ml[c])||r.raw[c]||"").split("\n").filter(Boolean):[];
+        const dau=ri===0;
+        x+=`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${sp>1?`<w:gridSpan w:val="${sp}"/>`:""}${vm}<w:vAlign w:val="center"/></w:tcPr>${lines.length?lines.map(l=>para(l,{center:dau||l.length<12,b:dau})).join(""):para("")}</w:tc>`;
+        c+=sp;}
+      x+="</w:tr>";});
+    parts.push(x+"</w:tbl>");parts.push(para(""));
+  }
+  const ngang=maxW>9800;
+  const sect=ngang?'<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="851" w:right="851" w:bottom="851" w:left="851" w:header="0" w:footer="0" w:gutter="0"/>':'<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="851" w:bottom="1134" w:left="1418" w:header="0" w:footer="0" w:gutter="0"/>';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${WNS}"><w:body>${parts.join("")}<w:sectPr>${sect}</w:sectPr></w:body></w:document>`;
+}
+async function khungSangDocx(buf,name){
+  const u=new Uint8Array(buf,0,4);let blocks=null;
+  if(u[0]===0xD0&&u[1]===0xCF&&u[2]===0x11&&u[3]===0xE0)blocks=docOldBlocks(buf);
+  else{const z=await JSZip.loadAsync(buf);if(z.file("word/document.xml"))return {buf,name};if(!z.file("xl/workbook.xml"))throw new Error("Không nhận ra file");blocks=xlsxKhungBlocks(await xlsxBlocks(buf));}
+  const z=new JSZip();
+  z.file("[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
+  z.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file("word/_rels/document.xml.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  z.file("word/styles.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="${WNS}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="26"/><w:szCs w:val="26"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`);
+  z.file("word/document.xml",blocksToDocxXml(blocks));
+  return {buf:await z.generateAsync({type:"arraybuffer",compression:"DEFLATE"}),name:name.replace(/\.(doc|xlsx)$/i,"")+".docx"};
+}
 async function loadKhungBuf(buf,name){
   KHUNG=buf;KHUNG_NAME=name;
   const xml=await readDocXml(buf);SLOTS=readSlots(new DOMParser().parseFromString(xml,"application/xml"));
   $("fKhung").classList.add("ok");$("lbKhung").textContent=`${name} · ${SLOTS.length} tiết`;
 }
+function veKhoi(){
+  const ch=laChuyen();
+  $("khoiBox").classList.toggle("hide",!ch);$("fPpct").classList.toggle("hide",ch);$("fPpct").parentElement.classList.toggle("chuyen",ch);
+  if(ch)$("subjChips").innerHTML="";else showSubjects();
+  if(!ch)return;
+  $("khoiLuoi").innerHTML=[1,2,3,4,5].map(k=>{const K=KHOI[k];const ok=K&&K.subj&&K.subj.length;
+    return `<label class="khoi${ok?" ok":""}" title="PPCT khối ${k}"><input type="file" accept=".docx,.doc,.xlsx" data-k="${k}"><button type="button" class="xoa" data-x="${k}" title="Bỏ PPCT khối ${k}">✕</button><b>Khối ${k}</b><span>${ok?`${K.subj.length} môn${(K.stem||[]).length?" · STEM "+K.stem.length:""}<br>${escH(K.file||"")}`:"Chưa nạp"}</span></label>`;}).join("");
+  $("khoiLuoi").querySelectorAll("input[data-k]").forEach(inp=>inp.onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;const k=e.target.dataset.k;
+    try{const ds=await docFileKhoi(f);if(!ds.length){toast("Không tìm thấy bảng PPCT trong file");return;}
+      const coKhoi=ds.filter(x=>x.khoi);let msg;
+      if(coKhoi.length){ // file ghi rõ từng khối: khối đang chọn lấy đúng phần của nó; các khối khác còn trống thì nạp luôn
+        const da=[];for(const x of coKhoi){if(x.khoi===k||!KHOI[x.khoi]){KHOI[x.khoi]={subj:x.subj,stem:x.stem,file:f.name};da.push(x.khoi);}}
+        if(!coKhoi.some(x=>x.khoi===k)){const x=ds.find(y=>!y.khoi)||coKhoi[0];KHOI[k]={subj:x.subj,stem:x.stem,file:f.name};if(!da.includes(k))da.push(k);}
+        msg=`Đã nạp PPCT khối ${da.sort().join(", ")} từ file này`;}
+      else{const x=ds[0];KHOI[k]={subj:x.subj,stem:x.stem,file:f.name};msg=`Khối ${k}: đã nạp ${x.subj.length} môn`;}
+      luuKhoi();veKhoi();if(KHUNG)preview();toast(msg);}
+    catch(err){console.error(err);toast("Không đọc được file");}e.target.value="";});
+  $("khoiLuoi").querySelectorAll("button[data-x]").forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();const k=b.dataset.x;if(!confirm("Bỏ PPCT khối "+k+"?"))return;delete KHOI[k];luuKhoi();veKhoi();if(KHUNG)preview();});
+  renderCfg();
+}
+function luuKhoi(){try{localStorage.setItem(LS.khoi,JSON.stringify(KHOI));localStorage.setItem(LS.khoiVer,PARSER_VER);}catch(_){toast("Bộ nhớ trình duyệt đầy — lần sau cần chọn lại file PPCT");}}
 function preview(){
-  if(!SUBJ.length){toast("Chưa nạp Kế hoạch giáo dục năm");return null;}
+  if(!coPPCT()){toast(laChuyen()?"Chưa nạp PPCT khối nào":"Chưa nạp Kế hoạch giáo dục năm");return null;}
   if(!KHUNG){toast("Chưa nạp khung KHT");return null;}
   const w=+$("wk").value;const p=plan(w,SUBJ,SLOTS);CUR={w,...p};renderPreview();return CUR;
 }
@@ -605,14 +975,15 @@ function renderPreview(){
   const thu2=dParse($("mon").value);   // ngày/tháng dưới tên thứ, theo "Thứ hai ngày" của tuần
   const ngayCua=di=>{if(!thu2||!(di>=0))return "";const d=addDays(thu2,di);return pad(d.getDate())+"/"+pad(d.getMonth()+1);};
   const thw=khtCotTH();
+  const coLop=res.some(r=>r.lop);
   let h="";
   buoi.forEach(B=>{
-    h+=`<div class="buoi-tieu">BUỔI ${esc(B.ses)}</div><table class="pv pv2"><colgroup><col style="width:78px"><col style="width:44px"><col style="width:132px"><col><col class="c-th" style="width:${thw}px"><col style="width:26px"><col style="width:56px"></colgroup>`
-      +`<thead><tr><th>Thứ</th><th>Tiết</th><th>Môn</th><th class="th-tb">Tên bài dạy<span class="keo" title="Kéo để chỉnh độ rộng cột Tên bài / Tích hợp"></span></th><th>Tích hợp/Lồng ghép</th><th></th><th title="Xem tiết này trong Kế hoạch giáo dục năm (PPCT)">PPCT</th></tr></thead><tbody>`;
+    h+=`<div class="buoi-tieu">BUỔI ${esc(B.ses)}</div><table class="pv pv2"><colgroup><col style="width:78px"><col style="width:44px">${coLop?'<col style="width:58px">':""}<col style="width:132px"><col><col class="c-th" style="width:${thw}px"><col style="width:26px"><col style="width:56px"></colgroup>`
+      +`<thead><tr><th>Thứ</th><th>Tiết</th>${coLop?"<th>Lớp</th>":""}<th>Môn</th><th class="th-tb">Tên bài dạy<span class="keo" title="Kéo để chỉnh độ rộng cột Tên bài / Tích hợp"></span></th><th>Tích hợp/Lồng ghép</th><th></th><th title="Xem tiết này trong Kế hoạch giáo dục năm (PPCT)">PPCT</th></tr></thead><tbody>`;
     B.ngay.forEach((N,k)=>{
-      if(k>0)h+=`<tr class="day gian"><td colspan="7"></td></tr>`;
+      if(k>0)h+=`<tr class="day gian"><td colspan="${coLop?8:7}"></td></tr>`;
       N.ds.forEach((i,j)=>{const r=res[i];
-        h+=`<tr>${j===0?`<td class="thu" rowspan="${N.ds.length}"><b>${esc(N.ten.replace(/^thứ/i,"Thứ"))}</b>${ngayCua(N.day)?`<div class="ngay">${ngayCua(N.day)}</div>`:""}</td>`:""}<td class="c">${esc(r.tiet)}</td><td class="mon">${esc(r.subjShow||r.subj)}${r.subjShow?`<div style="font-size:11px;color:var(--mute)">(thay ${esc(r.subj)})</div>`:""}</td>`
+        h+=`<tr>${j===0?`<td class="thu" rowspan="${N.ds.length}"><b>${esc(N.ten.replace(/^thứ/i,"Thứ"))}</b>${ngayCua(N.day)?`<div class="ngay">${ngayCua(N.day)}</div>`:""}</td>`:""}<td class="c">${esc(r.tiet)}</td>${coLop?`<td class="lop">${esc(r.lop)}</td>`:""}<td class="mon">${esc(r.subjShow||r.subj)}${r.subjShow?`<div style="font-size:11px;color:var(--mute)">(thay ${esc(r.subj)})</div>`:""}</td>`
           +`<td><textarea class="tb" rows="1" data-i="${i}">${esc(r.text)}</textarea></td>`
           +`<td class="th"><textarea rows="1" data-t="${i}" placeholder="—">${esc(r.th)}</textarea></td>`
           +`<td class="c"><i class="st ${(r.edited||r.thEdited)?"edit":r.st}"></i></td>`
@@ -661,7 +1032,7 @@ $("btnTVSGK").onclick=moThuVienSGK;
 function escH(x){return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
 function xemPPCT(i){
   const r=CUR&&CUR.res[i];if(!r||r.pri==null)return;
-  const s=SUBJ.find(x=>x.name===r.s);if(!s)return;
+  const s=((laChuyen()&&r.khoi&&KHOI[r.khoi])?KHOI[r.khoi].subj:SUBJ).find(x=>x.name===r.s);if(!s)return;
   const coDu=Array.isArray(s.head)&&s.rows.every(x=>Array.isArray(x.c));
   const head=coDu?s.head:["Tuần","Chủ đề","Tên bài học","Tiết","Nội dung cụ thể","Điều chỉnh, bổ sung"];
   const o=x=>coDu?x.c.map((v,k)=>k===0?x.w.join(", "):v):[x.w.join(", "),x.chude,x.bai,x.tiet,x.nd,x.dc];
@@ -671,7 +1042,7 @@ function xemPPCT(i){
   h+="</tbody></table>";
   let box=$("ppctBox");if(box)box.remove();
   box=document.createElement("div");box.id="ppctBox";
-  box.innerHTML=`<div class="hop"><div class="dau"><b>PPCT – ${escH(s.name)}</b><span>Tuần ${w} · ${escH(r.dayName)}${/CHI/i.test(r.ses||"")?", buổi chiều":(/S[AÁ]NG/i.test(r.ses||"")?", buổi sáng":"")} · Tiết ${escH(r.tiet)} — dòng tô vàng là tiết đang xem, nền xanh nhạt là các tiết cùng tuần</span><button type="button" title="Đóng">✕</button></div><div class="than">${h}</div></div>`;
+  box.innerHTML=`<div class="hop"><div class="dau"><b>PPCT – ${escH(s.name)}${r.khoi&&laChuyen()?" · Khối "+escH(r.khoi):""}</b><span>Tuần ${w} · ${r.lop?"Lớp "+escH(r.lop)+" · ":""}${escH(r.dayName)}${/CHI/i.test(r.ses||"")?", buổi chiều":(/S[AÁ]NG/i.test(r.ses||"")?", buổi sáng":"")} · Tiết ${escH(r.tiet)} — dòng tô vàng là tiết đang xem, nền xanh nhạt là các tiết cùng tuần</span><button type="button" title="Đóng">✕</button></div><div class="than">${h}</div></div>`;
   document.body.appendChild(box);
   const dong=()=>{box.remove();document.removeEventListener("keydown",esc);};
   const esc=e=>{if(e.key==="Escape")dong();};
@@ -692,6 +1063,7 @@ function download(blob,name){const a=document.createElement("a");a.href=URL.crea
 
 /* ---------- cài đặt UI ---------- */
 function renderCfg(){
+  const SUBJ=tatCaMonPPCT();
   const b=$("cfgBody");if(!SUBJ.length){b.innerHTML=`<tr><td colspan="5" class="empty">Chưa nạp PPCT</td></tr>`;return;}
   b.innerHTML=SUBJ.map((s,i)=>{const c=subjCfg(s);
     const opt=(v,t,ok)=>ok?`<option value="${v}"${c.src===v?" selected":""}>${t}</option>`:"";
@@ -700,17 +1072,27 @@ function renderCfg(){
 function fillCal(){const g=signCfg();$("cTT").value=g.tt;$("cGV").value=g.gv;const c=calCfg();$("cWeek1").value=c.week1;$("cTetAfter").value=c.tetAfter;$("cTetLen").value=c.tetLen;$("cSignBefore").value=c.signBefore;showDates();}
 $("btnSaveCfg").onclick=()=>{
   const all=loadCfg();all.subj=all.subj||{};
-  $("cfgBody").querySelectorAll("tr[data-i]").forEach(tr=>{const s=SUBJ[+tr.dataset.i];all.subj[s.name]={alias:tr.querySelector(".al").value,src:tr.querySelector(".src").value,tiet:tr.querySelector(".tt").checked};});
+  const DS=tatCaMonPPCT();
+  $("cfgBody").querySelectorAll("tr[data-i]").forEach(tr=>{const s=DS[+tr.dataset.i];all.subj[s.name]={alias:tr.querySelector(".al").value,src:tr.querySelector(".src").value,tiet:tr.querySelector(".tt").checked};});
   all.sign={tt:$("cTT").value.trim(),gv:$("cGV").value.trim()};
   all.cal={week1:$("cWeek1").value||"2026-09-07",tetAfter:+$("cTetAfter").value||0,tetLen:+$("cTetLen").value||0,signBefore:+$("cSignBefore").value||0};
-  localStorage.setItem(LS.cfg,JSON.stringify(all));syncDates();if(CUR)preview();toast("Đã lưu cài đặt");
+  const vt=document.querySelector('input[name="vaiTro"]:checked');if(vt)all.vaiTro=vt.value;
+  localStorage.setItem(LS.cfg,JSON.stringify(all));syncDates();veKhoi();if(CUR&&coPPCT())preview();else if(!coPPCT()){$("pv").innerHTML='<div class="empty">Chưa có dữ liệu</div>';CUR=null;}toast("Đã lưu cài đặt");
 };
 
+function veVaiTro(){
+  const embed=coGiaoAnPro();
+  document.querySelectorAll('input[name="vaiTro"]').forEach(r=>{r.checked=r.value===(laChuyen()?"chuyen":"gvcn");r.disabled=embed;});
+}
+document.querySelectorAll('input[name="vaiTro"]').forEach(r=>r.onchange=()=>{const all=loadCfg();all.vaiTro=r.value;localStorage.setItem(LS.cfg,JSON.stringify(all));veVaiTro();veKhoi();
+  if(coPPCT()&&KHUNG)preview();else{$("pv").innerHTML='<div class="empty">Chưa có dữ liệu</div>';CUR=null;$("warns").innerHTML="";}});
+// Giáo án Pro gọi khi mở hộp Lập KHT (vai trò có thể đã đổi bên Giáo án Pro)
+window.khtCapNhatVaiTro=()=>{veVaiTro();veKhoi();if(coPPCT()&&KHUNG)preview();else{$("pv").innerHTML='<div class="empty">Chưa có dữ liệu</div>';CUR=null;$("warns").innerHTML="";}};
 /* ---------- sự kiện ---------- */
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));["main","cfg","info"].forEach(t=>$("tab-"+t).classList.toggle("hide",t!==b.dataset.tab));});
 $("inPpct").onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
-  try{const xml=await readDocXml(await f.arrayBuffer());SUBJ=parsePPCT(xml);
+  try{SUBJ=await docFilePPCT(f);
     if(!SUBJ.length){toast("Không tìm thấy bảng PPCT trong file");return;}
     try{localStorage.setItem(LS.ppct,JSON.stringify(SUBJ));localStorage.setItem(LS.stem,JSON.stringify(STEMS));localStorage.setItem(LS.ppctVer,PARSER_VER);}catch(_){toast("Bộ nhớ trình duyệt đầy — lần sau cần chọn lại file PPCT");}showSubjects();if(KHUNG)preview();toast(`Đã nạp ${SUBJ.length} môn`);
   }catch(err){console.error(err);toast("Không đọc được file");}
@@ -718,13 +1100,13 @@ $("inPpct").onchange=async e=>{
 };
 $("inKhung").onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
-  try{const buf=await f.arrayBuffer();await loadKhungBuf(buf,f.name);
-    try{localStorage.setItem(LS.khung,b64(buf));localStorage.setItem(LS.khungName,f.name);}catch(_){}
-    if(SUBJ.length)preview();toast(`Khung có ${SLOTS.length} tiết`);
+  try{const k=await khungSangDocx(await f.arrayBuffer(),f.name);await loadKhungBuf(k.buf,k.name);
+    try{localStorage.setItem(LS.khung,b64(k.buf));localStorage.setItem(LS.khungName,k.name);}catch(_){}
+    if(coPPCT())preview();toast(`Khung có ${SLOTS.length} tiết`+(SLOTS.some(x=>x.lop)?" (có cột Lớp)":""));
   }catch(err){console.error(err);toast("Không đọc được file");}
   e.target.value="";
 };
-$("wk").oninput=()=>{syncDates();localStorage.setItem(LS.ui,JSON.stringify({wk:$("wk").value}));if(SUBJ.length&&KHUNG)preview();};
+$("wk").oninput=()=>{syncDates();localStorage.setItem(LS.ui,JSON.stringify({wk:$("wk").value}));if(coPPCT()&&KHUNG)preview();};
 $("btnPrev").onclick=preview;
 $("btnOne").onclick=async()=>{
   const w=+$("wk").value;if(!CUR||CUR.w!==w){if(!preview())return;}
@@ -732,7 +1114,7 @@ $("btnOne").onclick=async()=>{
   const blob=await buildDocx(w,mon,dParse($("sign").value),CUR.res);download(blob,outName(w));
 };
 $("btnMany").onclick=async()=>{
-  if(!SUBJ.length||!KHUNG){toast("Chưa nạp đủ tài liệu");return;}
+  if(!coPPCT()||!KHUNG){toast("Chưa nạp đủ tài liệu");return;}
   const a=+$("wFrom").value,b=+$("wTo").value;if(!(a>=1&&b>=a)){toast("Khoảng tuần không hợp lệ");return;}
   const zip=new JSZip();const sb=calCfg().signBefore;
   for(let w=a;w<=b;w++){const mon=weekMonday(w);const p=plan(w,SUBJ,SLOTS);
@@ -746,7 +1128,7 @@ if(coGiaoAnPro())$("btnGAP").classList.remove("hide");
 $("btnGAP").onclick=()=>{
   const w=+$("wk").value;if(!CUR||CUR.w!==w){if(!preview())return;}
   const mon=dParse($("mon").value);
-  const rows=CUR.res.map(r=>({ses:r.ses,day:r.day,dayName:r.dayName,tiet:r.tiet,subj:r.subjShow||r.subj,text:r.text||"",th:r.th||"",st:r.st}));
+  const rows=CUR.res.map(r=>({ses:r.ses,day:r.day,dayName:r.dayName,tiet:r.tiet,lop:r.lop||"",khoi:r.khoi||khoiCua(r.lop),subj:r.subjShow||r.subj,text:r.text||"",th:r.th||"",st:r.st}));
   window.parent.nhapTuKHTAuto({week:w,monday:mon?dVal(mon):"",rows});
 };
 /* ---------- khởi động ---------- */
@@ -755,8 +1137,10 @@ $("btnGAP").onclick=()=>{
   try{const u=JSON.parse(localStorage.getItem(LS.ui)||"{}");if(u.wk)$("wk").value=u.wk;}catch(_){}
   syncDates();
   try{const s=localStorage.getItem(LS.ppct);if(s){if(localStorage.getItem(LS.ppctVer)!==PARSER_VER){localStorage.removeItem(LS.ppct);toast("Phần mềm đã cập nhật – hãy chọn lại file Kế hoạch giáo dục năm");}else{SUBJ=JSON.parse(s);try{STEMS=JSON.parse(localStorage.getItem(LS.stem)||"[]");}catch(_){STEMS=[];}showSubjects();}}}catch(_){}
+  try{const kh=localStorage.getItem(LS.khoi);if(kh&&localStorage.getItem(LS.khoiVer)===PARSER_VER)KHOI=JSON.parse(kh)||{};}catch(_){KHOI={};}
+  veVaiTro();veKhoi();
   try{const k=localStorage.getItem(LS.khung);if(k)await loadKhungBuf(unb64(k),localStorage.getItem(LS.khungName)||"KHT.docx");}catch(_){}
-  if(SUBJ.length&&KHUNG)preview();
+  if(coPPCT()&&KHUNG)preview();
 })();
 </script>
 </body>
