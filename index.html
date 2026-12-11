@@ -61,6 +61,9 @@ table.pv2{table-layout:fixed;margin-bottom:6px}
 .khoi .xoa{position:absolute;top:3px;right:5px;border:0;background:transparent;color:#c0392b;font-size:15px;cursor:pointer;display:none}
 .khoi.ok .xoa{display:block}
 table.pv2 td.lop{font-weight:600;text-align:center}
+/* điện thoại / máy tính bảng dọc: bảng xem trước giữ bề ngang rộng, vuốt ngang để xem hết tên bài */
+#pv{overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media(max-width:900px){table.pv2{min-width:1000px}main{padding:0 8px}.card{padding:12px 12px}}
 table.pv2 td.thu{color:var(--pri2);text-align:center;background:#f7f9fd;white-space:normal}
 table.pv2 td.thu b{font-weight:700}
 table.pv2 td.thu .ngay{font-weight:400;color:var(--ink);margin-top:2px}
@@ -705,7 +708,7 @@ function matchSubjectGoc(label,subjects){
 function slotKind(label){const n=norm(label);if(/chao co|shdc|duoi co/.test(n))return "shdc";if(/\bshl\b|sinh hoat lop/.test(n))return "shl";return "hdgd";}
 /* Vai trò & PPCT theo khối (GV dạy chuyên) */
 let KHOI={};   // {"1":{subj:[],stem:[],file:""},…}
-function laChuyen(){try{if(coGiaoAnPro()&&window.parent.vaiTroGV)return window.parent.vaiTroGV==="chuyen";}catch(_){}return (loadCfg().vaiTro||"gvcn")==="chuyen";}
+function laChuyen(){try{if(coGiaoAnPro()&&typeof window.parent.layVaiTroGV==="function")return window.parent.layVaiTroGV()==="chuyen";}catch(_){}return (loadCfg().vaiTro||"gvcn")==="chuyen";}
 function khoiCua(lop){const m=String(lop||"").match(/\d/);return m?m[0]:"";}
 function coPPCT(){return laChuyen()?Object.values(KHOI).some(k=>k&&k.subj&&k.subj.length):SUBJ.length>0;}
 function tatCaMonPPCT(){if(!laChuyen())return SUBJ;const o=[];for(const k of Object.keys(KHOI).sort())for(const s of (KHOI[k].subj||[]))if(!o.some(x=>x.name===s.name))o.push(s);return o;}
@@ -1082,9 +1085,12 @@ $("btnSaveCfg").onclick=()=>{
 
 function veVaiTro(){
   const embed=coGiaoAnPro();
-  document.querySelectorAll('input[name="vaiTro"]').forEach(r=>{r.checked=r.value===(laChuyen()?"chuyen":"gvcn");r.disabled=embed;});
+  document.querySelectorAll('input[name="vaiTro"]').forEach(r=>{r.checked=r.value===(laChuyen()?"chuyen":"gvcn");});
 }
-document.querySelectorAll('input[name="vaiTro"]').forEach(r=>r.onchange=()=>{const all=loadCfg();all.vaiTro=r.value;localStorage.setItem(LS.cfg,JSON.stringify(all));veVaiTro();veKhoi();
+document.querySelectorAll('input[name="vaiTro"]').forEach(r=>r.onchange=()=>{const all=loadCfg();all.vaiTro=r.value;localStorage.setItem(LS.cfg,JSON.stringify(all));
+  // trong Giáo án Pro: đổi luôn Vai trò của Giáo án Pro cho thống nhất
+  try{if(coGiaoAnPro()&&typeof window.parent.datVaiTroGV==="function")window.parent.datVaiTroGV(r.value);}catch(_){}
+  veVaiTro();veKhoi();
   if(coPPCT()&&KHUNG)preview();else{$("pv").innerHTML='<div class="empty">Chưa có dữ liệu</div>';CUR=null;$("warns").innerHTML="";}});
 // Giáo án Pro gọi khi mở hộp Lập KHT (vai trò có thể đã đổi bên Giáo án Pro)
 window.khtCapNhatVaiTro=()=>{veVaiTro();veKhoi();if(coPPCT()&&KHUNG)preview();else{$("pv").innerHTML='<div class="empty">Chưa có dữ liệu</div>';CUR=null;$("warns").innerHTML="";}};
@@ -1128,7 +1134,7 @@ if(coGiaoAnPro())$("btnGAP").classList.remove("hide");
 $("btnGAP").onclick=()=>{
   const w=+$("wk").value;if(!CUR||CUR.w!==w){if(!preview())return;}
   const mon=dParse($("mon").value);
-  const rows=CUR.res.map(r=>({ses:r.ses,day:r.day,dayName:r.dayName,tiet:r.tiet,lop:r.lop||"",khoi:r.khoi||khoiCua(r.lop),subj:r.subjShow||r.subj,text:r.text||"",th:r.th||"",st:r.st}));
+  const rows=CUR.res.map(r=>({ses:r.ses,day:r.day,dayName:r.dayName,tiet:r.tiet,lop:r.lop||"",khoi:r.khoi||khoiCua(r.lop),subj:r.subjShow||r.subj,mon:r.s||"",text:r.text||"",th:r.th||"",st:r.st}));
   window.parent.nhapTuKHTAuto({week:w,monday:mon?dVal(mon):"",rows});
 };
 /* ---------- khởi động ---------- */
